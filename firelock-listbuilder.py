@@ -10,9 +10,9 @@ go in revealed. In TTS: Objects -> Saved Objects -> click the bag to spawn it.
 Nothing printed by this script says which unit sits under which blind, so a
 second player at the same computer can run it without spoiling their list.
 
-    python3 firelock-listbuild.py list.csv --name "Army A"
-    python3 firelock-listbuild.py --name "Army B"        # paste list, then Ctrl-D
-    python3 firelock-listbuild.py --name "Try and Cross This Hackensack" --classic --aliases some-schema.json
+    python3 firelock-listbuilder.py list.csv --name "Army A"
+    python3 firelock-listbuilder.py --name "Army B"        # paste list, then Ctrl-D
+    python3 firelock-listbuilder.py --name "Try and Cross This Hackensack" --classic --aliases some-schema.json
 
 LIST FORMAT - CSV, tab-separated (pasted from a spreadsheet), or JSON:
 
@@ -125,6 +125,7 @@ def parse_input(text):
 
     delim = "\t" if "\t" in text else ","
     name_col, pseudo_col, header_checked = 0, 1, False
+    spec["table"] = []
     for line_no, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
         if not stripped:
@@ -140,6 +141,7 @@ def parse_input(text):
                 spec["assets"] = False
             continue
         cells = [c.strip() for c in next(csv.reader(io.StringIO(stripped), delimiter=delim))]
+        spec["table"].append((line_no, cells))
         if not header_checked:
             header_checked = True  # only the first data-looking row may be a header
             h_name = _header_index(cells, NAME_HEADERS)
@@ -176,6 +178,27 @@ def load_aliases(path):
     if clashes:
         raise ListError("Alias clashes:\n  " + "\n  ".join(clashes))
     return lookup
+
+
+def table_to_rows(table, is_unit):
+    """Treats the first row as headers only if it has a header keyword AND its
+    first cell isn't a unit. Returns (rows, header_line or None)."""
+    name_col, pseudo_col, header_line = 0, 1, None
+    if table:
+        line_no, cells = table[0]
+        h_pseudo = _header_index(cells, PSEUDONYM_HEADERS)
+        h_name = _header_index(cells, NAME_HEADERS)
+        if (h_name is not None or h_pseudo is not None) and not is_unit(cells[0]):
+            name_col = h_name if h_name is not None else 0
+            pseudo_col = h_pseudo if h_pseudo is not None else 1
+            header_line, table = line_no, table[1:]
+    rows = []
+    for line_no, cells in table:
+        name = cells[name_col] if name_col < len(cells) else ""
+        if name:
+            pseudo = cells[pseudo_col] if pseudo_col < len(cells) else ""
+            rows.append({"name": name, "pseudonym": pseudo, "source": f"line {line_no}"})
+    return rows, header_line
 
 
 # --------------------------------------------------------------------------
@@ -276,6 +299,17 @@ def build(spec, mod, aliases):
     if not factions:
         raise ListError("No faction unit bags found in the mod file.")
 
+    header_line = None
+    if "table" in spec:
+        all_units = [u for f in factions.values() for u in f["units"]]
+
+        def is_unit(s):
+            q = aliases.get(normalize(s), s) if aliases else s
+            unit, ties = match_unit(q, all_units)
+            return bool(unit or ties)
+
+        spec["rows"], header_line = table_to_rows(spec["table"], is_unit)
+
     rows = spec["rows"]
     if aliases:
         rows = [{**r, "name": aliases.get(normalize(r["name"]), r["name"])} for r in rows]
@@ -329,6 +363,10 @@ def build(spec, mod, aliases):
         "ContainedObjects": contents,
     }
     summary = f"{faction}: {blinds} blind(s), {revealed} revealed aircraft, {total} pts"
+
+    if header_line:
+        summary += f" (line {header_line} read as column headers)"
+
     return bag, problems, summary
 
 
