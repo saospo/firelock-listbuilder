@@ -1,0 +1,17 @@
+{
+  "windows": {
+    "tts_folder":    "~/Documents/My Games/Tabletop Simulator",
+    "mod_folder":    "Mods/Workshop",
+    "saved_objects": "Saves/Saved Objects"
+  },
+  "mac": {
+    "tts_folder":    "~/Library/Tabletop Simulator",
+    "mod_folder":    "Mods/Workshop",
+    "saved_objects": "Saves/Saved Objects"
+  },
+  "linux": {
+    "tts_folder":    "~/.local/share/Tabletop Simulator",
+    "mod_folder":    "Mods/Workshop",
+    "saved_objects": "Saves/Saved Objects"
+  }
+}
